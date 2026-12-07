@@ -59,6 +59,12 @@ jobs:
           flutter create --platforms=android --project-name cricket_predict --org com.cricketpredict .
           rm -rf test
           sed -i 's/android:label="[^"]*"/android:label="Cricket Predict"/' android/app/src/main/AndroidManifest.xml
+          # Release builds need INTERNET permission (flutter create only adds it for debug)
+          M=android/app/src/main/AndroidManifest.xml
+          if ! grep -q 'android.permission.INTERNET' "$M"; then
+            perl -0pi -e 's|(<manifest[^>]*>)|$1\n    <uses-permission android:name="android.permission.INTERNET"/>|' "$M"
+          fi
+          grep -q 'android.permission.INTERNET' "$M" || { echo "INTERNET permission missing"; exit 1; }
 
       - name: Set API URL
         working-directory: ${{ env.APPDIR }}
