@@ -1,0 +1,45 @@
+name: Build APK
+on:
+  push:
+    branches: [main, master]
+    paths: ['app.zip']
+  workflow_dispatch: {}
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check API_BASE variable
+        run: |
+          if [ -z "${{ vars.API_BASE }}" ]; then echo "Set repo variable API_BASE (Settings > Secrets and variables > Actions > Variables)"; exit 1; fi
+      - name: Unzip app
+        run: |
+          mkdir app && unzip -q app.zip -d app
+          sed -i "s|https://YOUR-DOMAIN.com/server/api.php|${{ vars.API_BASE }}|" app/lib/config.dart
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Generate Android files
+        working-directory: app
+        run: |
+          cp -r lib /tmp/lib_bak && cp pubspec.yaml /tmp/pubspec_bak.yaml
+          flutter create --platforms=android --org com.vidohost --project-name cricket_predict .
+          rm -rf lib && cp -r /tmp/lib_bak lib && cp /tmp/pubspec_bak.yaml pubspec.yaml
+          rm -rf test
+          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' android/app/src/main/AndroidManifest.xml
+          sed -i 's|android:label="[^"]*"|android:label="Cricket Predict"|' android/app/src/main/AndroidManifest.xml
+      - name: Build APK
+        working-directory: app
+        run: |
+          flutter pub get
+          flutter build apk --release
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "v${{ github.run_number }}" app/build/app/outputs/flutter-apk/app-release.apk --title "Build ${{ github.run_number }}" --notes "Cricket Predict APK"
