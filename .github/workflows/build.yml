@@ -1,45 +1,85 @@
 name: Build APK
+
 on:
   push:
-    branches: [main, master]
-    paths: ['app.zip']
-  workflow_dispatch: {}
+    paths:
+      - 'app*.zip'
+      - 'App*.zip'
+  workflow_dispatch:
+
+concurrency:
+  group: build-apk
+  cancel-in-progress: true
+
 permissions:
   contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Check API_BASE variable
+        with:
+          fetch-depth: 0
+
+      - name: Find newest app zip (any name like app.zip, app (23).zip)
         run: |
-          if [ -z "${{ vars.API_BASE }}" ]; then echo "Set repo variable API_BASE (Settings > Secrets and variables > Actions > Variables)"; exit 1; fi
-      - name: Unzip app
+          best=""; bestt=0
+          while IFS= read -r -d '' f; do
+            t=$(git log -1 --format=%ct -- "$f")
+            if [ "${t:-0}" -gt "$bestt" ]; then bestt="$t"; best="$f"; fi
+          done < <(find . -maxdepth 1 -type f -iname 'app*.zip' -print0)
+          if [ -z "$best" ]; then echo "No app*.zip found"; exit 1; fi
+          echo "Using: $best"
+          echo "ZIP=$best" >> "$GITHUB_ENV"
+
+      - name: Unzip
         run: |
-          mkdir app && unzip -q app.zip -d app
-          sed -i "s|https://YOUR-DOMAIN.com/server/api.php|${{ vars.API_BASE }}|" app/lib/config.dart
+          rm -rf work && mkdir work
+          unzip -q "$ZIP" -d work
+          P=$(find work -name pubspec.yaml -not -path '*__MACOSX*' | head -1)
+          if [ -z "$P" ]; then echo "pubspec.yaml not found inside zip"; exit 1; fi
+          echo "APPDIR=$(dirname "$P")" >> "$GITHUB_ENV"
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
-      - name: Generate Android files
-        working-directory: app
+          cache: true
+
+      - name: Create Android project
+        working-directory: ${{ env.APPDIR }}
         run: |
-          cp -r lib /tmp/lib_bak && cp pubspec.yaml /tmp/pubspec_bak.yaml
-          flutter create --platforms=android --org com.vidohost --project-name cricket_predict .
-          rm -rf lib && cp -r /tmp/lib_bak lib && cp /tmp/pubspec_bak.yaml pubspec.yaml
+          flutter create --platforms=android --project-name cricket_predict --org com.cricketpredict .
           rm -rf test
-          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' android/app/src/main/AndroidManifest.xml
-          sed -i 's|android:label="[^"]*"|android:label="Cricket Predict"|' android/app/src/main/AndroidManifest.xml
-      - name: Build APK
-        working-directory: app
+          sed -i 's/android:label="[^"]*"/android:label="Cricket Predict"/' android/app/src/main/AndroidManifest.xml
+
+      - name: Set API URL
+        working-directory: ${{ env.APPDIR }}
+        env:
+          API_BASE: ${{ vars.API_BASE }}
+        run: |
+          if [ -n "$API_BASE" ]; then
+            sed -i "s|^const String apiBase = .*|const String apiBase = '$API_BASE';|" lib/config.dart
+          fi
+          grep apiBase lib/config.dart
+
+      - name: Build
+        working-directory: ${{ env.APPDIR }}
         run: |
           flutter pub get
+          if grep -q flutter_launcher_icons pubspec.yaml; then dart run flutter_launcher_icons; fi
           flutter build apk --release
-      - name: Publish release
+
+      - name: Publish APK to Releases
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "v${{ github.run_number }}" app/build/app/outputs/flutter-apk/app-release.apk --title "Build ${{ github.run_number }}" --notes "Cricket Predict APK"
+        run: |
+          cp "$APPDIR/build/app/outputs/flutter-apk/app-release.apk" CricketPredict.apk
+          gh release create "build-${{ github.run_number }}" CricketPredict.apk \
+            --title "Build ${{ github.run_number }}" \
+            --notes "Built from: $ZIP"
