@@ -1,7 +1,3 @@
-      - name: Skip Android lint
-        run: |
-          mkdir -p ~/.gradle/init.d
-          echo 'allprojects { tasks.configureEach { if (name.startsWith("lintVital")) enabled = false } }' > ~/.gradle/init.d/nolint.gradle
 name: Build APK
 
 on:
@@ -79,6 +75,11 @@ jobs:
             sed -i "s|^const String apiBase = .*|const String apiBase = '$API_BASE';|" lib/config.dart
           fi
           grep apiBase lib/config.dart
+
+      - name: Skip Android lint
+        run: |
+          mkdir -p ~/.gradle/init.d
+          echo 'allprojects { tasks.configureEach { if (name.startsWith("lintVital")) enabled = false } }' > ~/.gradle/init.d/nolint.gradle
 
       - name: Build
         working-directory: ${{ env.APPDIR }}
