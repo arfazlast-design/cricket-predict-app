@@ -92,6 +92,43 @@ jobs:
             fi
           fi
           grep -q 'android.permission.RECORD_AUDIO' "$M" || { echo "RECORD_AUDIO permission missing"; exit 1; }
+          # Push notification channels: the app asks this tiny bridge to create the channels listed in admin Settings
+          K=$(find android/app/src/main -name 'MainActivity.*' | head -1)
+          KDIR=$(dirname "$K")
+          PKG=$(grep -m1 '^package ' "$K")
+          rm -f "$K"
+          {
+            echo "$PKG"
+            cat <<'KOTLIN'
+
+          import android.app.NotificationChannel
+          import android.app.NotificationManager
+          import android.os.Build
+          import io.flutter.embedding.android.FlutterActivity
+          import io.flutter.embedding.engine.FlutterEngine
+          import io.flutter.plugin.common.MethodChannel
+
+          class MainActivity : FlutterActivity() {
+              override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+                  super.configureFlutterEngine(flutterEngine)
+                  MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "cricprid/channels").setMethodCallHandler { call, result ->
+                      if (call.method == "create") {
+                          if (Build.VERSION.SDK_INT >= 26) {
+                              val nm = getSystemService(NotificationManager::class.java)
+                              val ch = NotificationChannel(call.argument<String>("id")!!, call.argument<String>("name")!!, call.argument<Int>("importance") ?: 3)
+                              ch.description = call.argument<String>("desc") ?: ""
+                              nm.createNotificationChannel(ch)
+                          }
+                          result.success(true)
+                      } else {
+                          result.notImplemented()
+                      }
+                  }
+              }
+          }
+          KOTLIN
+          } | sed 's/^          //' > "$KDIR/MainActivity.kt"
+          echo "MainActivity:"; head -3 "$KDIR/MainActivity.kt"
           echo "Package check:"; grep -rn "applicationId\|namespace" android/app/build.gradle* | head
 
       - name: Set API URL
