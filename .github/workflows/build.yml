@@ -69,6 +69,12 @@ jobs:
           if ! grep -q 'android.permission.POST_NOTIFICATIONS' "$M"; then
             perl -0pi -e 's|(<manifest[^>]*>)|$1\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>|' "$M"
           fi
+          # CricPrid notification icon (white silhouette) for push
+          mkdir -p android/app/src/main/res/drawable
+          cp assets/icon/notif.png android/app/src/main/res/drawable/ic_stat_cricprid.png
+          if ! grep -q 'default_notification_icon' "$M"; then
+            perl -0pi -e 's|(<application[^>]*>)|$1\n        <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="\@drawable/ic_stat_cricprid"/>|' "$M"
+          fi
           # Firebase needs minSdk 23 or higher
           for G in android/app/build.gradle.kts android/app/build.gradle; do
             if [ -f "$G" ]; then sed -i -E 's/minSdk(Version)? ?=? ?flutter\.minSdkVersion/minSdk = 24/; s/minSdkVersion flutter\.minSdkVersion/minSdkVersion 24/' "$G"; fi
