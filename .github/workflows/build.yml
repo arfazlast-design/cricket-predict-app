@@ -65,6 +65,15 @@ jobs:
             perl -0pi -e 's|(<manifest[^>]*>)|$1\n    <uses-permission android:name="android.permission.INTERNET"/>|' "$M"
           fi
           grep -q 'android.permission.INTERNET' "$M" || { echo "INTERNET permission missing"; exit 1; }
+          # Push (Firebase): Android 13+ notification permission
+          if ! grep -q 'android.permission.POST_NOTIFICATIONS' "$M"; then
+            perl -0pi -e 's|(<manifest[^>]*>)|$1\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>|' "$M"
+          fi
+          # Firebase needs minSdk 23 or higher
+          for G in android/app/build.gradle.kts android/app/build.gradle; do
+            if [ -f "$G" ]; then sed -i -E 's/minSdk(Version)? ?=? ?flutter\.minSdkVersion/minSdk = 24/; s/minSdkVersion flutter\.minSdkVersion/minSdkVersion 24/' "$G"; fi
+          done
+          grep -rn "minSdk" android/app/build.gradle* | head -3
           # Voice search (speech_to_text): mic permission + speech service visibility
           if ! grep -q 'android.permission.RECORD_AUDIO' "$M"; then
             perl -0pi -e 's|(<manifest[^>]*>)|$1\n    <uses-permission android:name="android.permission.RECORD_AUDIO"/>|' "$M"
