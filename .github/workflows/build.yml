@@ -56,15 +56,28 @@ jobs:
       - name: Create Android project
         working-directory: ${{ env.APPDIR }}
         run: |
-          flutter create --platforms=android --project-name cricket_predict --org com.cricketpredict .
+          flutter create --platforms=android --project-name sports --org com.cricprid .
           rm -rf test
-          sed -i 's/android:label="[^"]*"/android:label="Cricket Predict"/' android/app/src/main/AndroidManifest.xml
+          sed -i 's/android:label="[^"]*"/android:label="CricPrid"/' android/app/src/main/AndroidManifest.xml
           # Release builds need INTERNET permission (flutter create only adds it for debug)
           M=android/app/src/main/AndroidManifest.xml
           if ! grep -q 'android.permission.INTERNET' "$M"; then
             perl -0pi -e 's|(<manifest[^>]*>)|$1\n    <uses-permission android:name="android.permission.INTERNET"/>|' "$M"
           fi
           grep -q 'android.permission.INTERNET' "$M" || { echo "INTERNET permission missing"; exit 1; }
+          # Voice search (speech_to_text): mic permission + speech service visibility
+          if ! grep -q 'android.permission.RECORD_AUDIO' "$M"; then
+            perl -0pi -e 's|(<manifest[^>]*>)|$1\n    <uses-permission android:name="android.permission.RECORD_AUDIO"/>|' "$M"
+          fi
+          if ! grep -q 'android.speech.RecognitionService' "$M"; then
+            if grep -q '<queries>' "$M"; then
+              perl -0pi -e 's|(<queries>)|$1\n        <intent><action android:name="android.speech.RecognitionService"/></intent>|' "$M"
+            else
+              perl -0pi -e 's|(</manifest>)|    <queries>\n        <intent><action android:name="android.speech.RecognitionService"/></intent>\n    </queries>\n$1|' "$M"
+            fi
+          fi
+          grep -q 'android.permission.RECORD_AUDIO' "$M" || { echo "RECORD_AUDIO permission missing"; exit 1; }
+          echo "Package check:"; grep -rn "applicationId\|namespace" android/app/build.gradle* | head
 
       - name: Set API URL
         working-directory: ${{ env.APPDIR }}
@@ -92,7 +105,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp "$APPDIR/build/app/outputs/flutter-apk/app-release.apk" CricketPredict.apk
-          gh release create "build-${{ github.run_number }}" CricketPredict.apk \
+          cp "$APPDIR/build/app/outputs/flutter-apk/app-release.apk" CricPrid.apk
+          gh release create "build-${{ github.run_number }}" CricPrid.apk \
             --title "Build ${{ github.run_number }}" \
             --notes "Built from: $ZIP"
