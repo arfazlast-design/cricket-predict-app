@@ -55,6 +55,8 @@ jobs:
 
       - name: Create Android project
         working-directory: ${{ env.APPDIR }}
+        env:
+          ADMOB_APP_ID: ${{ vars.ADMOB_APP_ID }}
         run: |
           flutter create --platforms=android --project-name sports --org com.cricprid .
           rm -rf test
@@ -69,6 +71,10 @@ jobs:
           if ! grep -q 'android.permission.POST_NOTIFICATIONS' "$M"; then
             perl -0pi -e 's|(<manifest[^>]*>)|$1\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>|' "$M"
           fi
+          # AdMob App ID (repo variable ADMOB_APP_ID; empty = Google test ID)
+          export AID="${ADMOB_APP_ID:-ca-app-pub-3940256099942544~3347511713}"
+          perl -0pi -e 's|(<application[^>]*>)|$1\n        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="$ENV{AID}"/>|' "$M"
+          grep -q 'gms.ads.APPLICATION_ID' "$M" || { echo "AdMob App ID missing"; exit 1; }
           # CricPrid notification icon (white silhouette) for push
           mkdir -p android/app/src/main/res/drawable
           cp assets/icon/notif.png android/app/src/main/res/drawable/ic_stat_cricprid.png
