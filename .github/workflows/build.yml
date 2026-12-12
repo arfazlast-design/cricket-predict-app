@@ -72,9 +72,17 @@ jobs:
             perl -0pi -e 's|(<manifest[^>]*>)|$1\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>|' "$M"
           fi
           # AdMob App ID (repo variable ADMOB_APP_ID; empty = Google test ID)
+          ADMOB_APP_ID=$(printf '%s' "$ADMOB_APP_ID" | tr -d '[:space:]"'"'")
           export AID="${ADMOB_APP_ID:-ca-app-pub-3940256099942544~3347511713}"
+          # A wrong App ID (e.g. an ad unit ID with "/") crashes the app on launch
+          echo "$AID" | grep -Eq '^ca-app-pub-[0-9]{16}~[0-9]{10}$' || { echo "::error::ADMOB_APP_ID galat hai. App ID mein ~ hota hai, ad unit ID (/) yahan nahi."; exit 1; }
           perl -0pi -e 's|(<application[^>]*>)|$1\n        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="$ENV{AID}"/>|' "$M"
           grep -q 'gms.ads.APPLICATION_ID' "$M" || { echo "AdMob App ID missing"; exit 1; }
+          # R8 removes WorkManager/Room constructors (used by AdMob) = crash on launch
+          cat >> android/app/proguard-rules.pro <<'RULES'
+          -keep class * extends androidx.room.RoomDatabase { <init>(); }
+          -keep class androidx.work.impl.** { *; }
+          RULES
           # CricPrid notification icon (white silhouette) for push
           mkdir -p android/app/src/main/res/drawable
           cp assets/icon/notif.png android/app/src/main/res/drawable/ic_stat_cricprid.png
