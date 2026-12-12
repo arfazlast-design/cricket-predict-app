@@ -137,6 +137,35 @@ jobs:
           echo "MainActivity:"; head -3 "$KDIR/MainActivity.kt"
           echo "Package check:"; grep -rn "applicationId\|namespace" android/app/build.gradle* | head
 
+      - name: Play Store setup (SDK 36 and upload key)
+        working-directory: ${{ env.APPDIR }}
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+        run: |
+          G=android/app/build.gradle.kts
+          [ -f "$G" ] || { echo "build.gradle.kts not found"; exit 1; }
+          sed -i -E 's/compileSdk *= *flutter\.compileSdkVersion/compileSdk = 36/; s/targetSdk *= *flutter\.targetSdkVersion/targetSdk = 36/' "$G"
+          grep -q 'targetSdk = 36' "$G" || { echo "targetSdk not set"; exit 1; }
+          if [ -n "$KEYSTORE_B64" ]; then
+            echo "$KEYSTORE_B64" | base64 -d > android/app/upload.jks
+            cat >> "$G" <<'GRADLE'
+
+          android {
+              signingConfigs {
+                  create("upload") {
+                      storeFile = file("upload.jks")
+                      storePassword = System.getenv("KS_PASS")
+                      keyAlias = "upload"
+                      keyPassword = System.getenv("KS_PASS")
+                  }
+              }
+              buildTypes {
+                  getByName("release") { signingConfig = signingConfigs.getByName("upload") }
+              }
+          }
+          GRADLE
+          fi
+
       - name: Set API URL
         working-directory: ${{ env.APPDIR }}
         env:
@@ -154,16 +183,22 @@ jobs:
 
       - name: Build
         working-directory: ${{ env.APPDIR }}
+        env:
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
           flutter pub get
           if grep -q flutter_launcher_icons pubspec.yaml; then dart run flutter_launcher_icons; fi
-          flutter build apk --release
+          flutter build apk --release --build-number=${{ github.run_number }}
+          if [ -f android/app/upload.jks ]; then flutter build appbundle --release --build-number=${{ github.run_number }}; fi
 
       - name: Publish APK to Releases
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp "$APPDIR/build/app/outputs/flutter-apk/app-release.apk" CricPrid.apk
-          gh release create "build-${{ github.run_number }}" CricPrid.apk \
+          FILES="CricPrid.apk"
+          AAB="$APPDIR/build/app/outputs/bundle/release/app-release.aab"
+          if [ -f "$AAB" ]; then cp "$AAB" CricPrid.aab; FILES="$FILES CricPrid.aab"; fi
+          gh release create "build-${{ github.run_number }}" $FILES \
             --title "Build ${{ github.run_number }}" \
             --notes "Built from: $ZIP"
