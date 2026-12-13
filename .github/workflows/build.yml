@@ -58,6 +58,7 @@ jobs:
         env:
           ADMOB_APP_ID: ${{ vars.ADMOB_APP_ID }}
           DL_HOSTS: ${{ vars.DL_HOSTS }}
+          OVERLAY: ${{ vars.OVERLAY }}
         run: |
           flutter create --platforms=android --project-name sports --org com.cricprid .
           rm -rf test
@@ -167,6 +168,18 @@ jobs:
             perl -0pi -e 's|</application>|    $ENV{WR}\n    </application>|' "$M"
             grep -q 'WidgetBridge.register' "$KDIR/MainActivity.kt" && grep -q 'CricWidget' "$M" || { echo "::error::widget setup failed"; exit 1; }
             echo "Home widget added"
+          fi
+          # MX12 floating score: adds sensitive permissions, so only when repo variable OVERLAY = 1
+          if [ "$OVERLAY" = "1" ] && [ -d native/overlay ]; then
+            sed "s/^__PKG__\$/$PKG/" native/overlay/FloatService.kt > "$KDIR/FloatService.kt"
+            perl -pi -e 's|^(\s*)(super\.configureFlutterEngine\(flutterEngine\))|$1$2\n$1OverlayBridge.register(this, flutterEngine.dartExecutor.binaryMessenger)|' "$KDIR/MainActivity.kt"
+            for P in SYSTEM_ALERT_WINDOW FOREGROUND_SERVICE FOREGROUND_SERVICE_SPECIAL_USE; do
+              P="$P" perl -0pi -e 's|(<manifest[^>]*>)|$1\n    <uses-permission android:name="android.permission.$ENV{P}"/>|' "$M"
+            done
+            export OS='<service android:name=".FloatService" android:exported="false" android:foregroundServiceType="specialUse"><property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Floating live cricket score for matches chosen by the user"/></service>'
+            perl -0pi -e 's|</application>|    $ENV{OS}\n    </application>|' "$M"
+            grep -q 'OverlayBridge.register' "$KDIR/MainActivity.kt" && grep -q 'FloatService' "$M" || { echo "::error::overlay setup failed"; exit 1; }
+            echo "Floating score added"
           fi
           echo "MainActivity:"; head -3 "$KDIR/MainActivity.kt"
           echo "Package check:"; grep -rn "applicationId\|namespace" android/app/build.gradle* | head
