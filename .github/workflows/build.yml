@@ -57,6 +57,7 @@ jobs:
         working-directory: ${{ env.APPDIR }}
         env:
           ADMOB_APP_ID: ${{ vars.ADMOB_APP_ID }}
+          DL_HOSTS: ${{ vars.DL_HOSTS }}
         run: |
           flutter create --platforms=android --project-name sports --org com.cricprid .
           rm -rf test
@@ -106,6 +107,17 @@ jobs:
             fi
           fi
           grep -q 'android.permission.RECORD_AUDIO' "$M" || { echo "RECORD_AUDIO permission missing"; exit 1; }
+          # MX10 deep links: https links of these hosts open the app (repo variable DL_HOSTS, space separated; keep it equal to admin Settings > Deep links > domains)
+          DLH=$(printf '%s' "${DL_HOSTS:-www.cricprid.com cricprid.com}" | tr -c 'A-Za-z0-9. -' ' ')
+          DATA=""
+          for H in $DLH; do DATA="$DATA<data android:scheme=\"https\" android:host=\"$H\"/>"; done
+          [ -n "$DATA" ] || { echo "::error::DL_HOSTS empty"; exit 1; }
+          export DLX="<intent-filter android:autoVerify=\"true\"><action android:name=\"android.intent.action.VIEW\"/><category android:name=\"android.intent.category.DEFAULT\"/><category android:name=\"android.intent.category.BROWSABLE\"/>$DATA</intent-filter><meta-data android:name=\"flutter_deeplinking_enabled\" android:value=\"false\"/>"
+          if ! grep -q 'android.intent.category.BROWSABLE' "$M"; then
+            perl -0pi -e 's|</activity>|$ENV{DLX}\n        </activity>|' "$M"
+          fi
+          grep -q 'android.intent.category.BROWSABLE' "$M" || { echo "deep link intent-filter missing"; exit 1; }
+          echo "Deep link hosts: $DLH"
           # Push notification channels: the app asks this tiny bridge to create the channels listed in admin Settings
           K=$(find android/app/src/main -name 'MainActivity.*' | head -1)
           KDIR=$(dirname "$K")
