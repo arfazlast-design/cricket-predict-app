@@ -154,6 +154,20 @@ jobs:
           }
           KOTLIN
           } | sed 's/^          //' > "$KDIR/MainActivity.kt"
+          # MX11 home-screen widget (sources live in app.zip: native/widget)
+          if [ -d native/widget ]; then
+            sed "s/^__PKG__\$/$PKG/" native/widget/CricWidget.kt > "$KDIR/CricWidget.kt"
+            mkdir -p android/app/src/main/res/layout android/app/src/main/res/xml
+            cp native/widget/cric_widget.xml android/app/src/main/res/layout/
+            cp native/widget/cric_widget_info.xml android/app/src/main/res/xml/
+            perl -pi -e 's|^(\s*)(super\.configureFlutterEngine\(flutterEngine\))|$1$2\n$1WidgetBridge.register(this, flutterEngine.dartExecutor.binaryMessenger)|' "$KDIR/MainActivity.kt"
+            perl -pi -e 's|^(class MainActivity.*\{)|$1\n    override fun onNewIntent(intent: android.content.Intent) {\n        super.onNewIntent(intent)\n        setIntent(intent)\n    }\n|' "$KDIR/MainActivity.kt"
+            export WR='<receiver android:name=".CricWidget" android:exported="false"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="\@xml/cric_widget_info"/></receiver>'
+            export WR="${WR/\\@/@}"
+            perl -0pi -e 's|</application>|    $ENV{WR}\n    </application>|' "$M"
+            grep -q 'WidgetBridge.register' "$KDIR/MainActivity.kt" && grep -q 'CricWidget' "$M" || { echo "::error::widget setup failed"; exit 1; }
+            echo "Home widget added"
+          fi
           echo "MainActivity:"; head -3 "$KDIR/MainActivity.kt"
           echo "Package check:"; grep -rn "applicationId\|namespace" android/app/build.gradle* | head
 
