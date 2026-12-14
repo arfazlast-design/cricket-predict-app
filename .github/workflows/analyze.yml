@@ -1,0 +1,56 @@
+name: Analyze (error log only)
+
+# Haath se chalao: GitHub > Actions > "Analyze (error log only)" > Run workflow. APK nahi banta.
+on:
+  workflow_dispatch:
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Unzip newest app zip
+        run: |
+          ZIP=""
+          BEST=0
+          for f in *.zip; do
+            [ -f "$f" ] || continue
+            case "$f" in server*) continue ;; esac
+            T=$(git log -1 --format=%ct -- "$f" 2>/dev/null || echo 0)
+            if [ -z "$ZIP" ] || [ "${T:-0}" -ge "$BEST" ]; then ZIP="$f"; BEST="${T:-0}"; fi
+          done
+          if [ -z "$ZIP" ]; then echo "No app zip in repo root"; exit 1; fi
+          echo "Using $ZIP"
+          mkdir work && unzip -q "$ZIP" -d work
+      - name: flutter pub get + analyze
+        working-directory: work
+        run: |
+          set -o pipefail
+          {
+            flutter --version
+            flutter pub get 2>&1 && flutter analyze --no-fatal-infos --no-fatal-warnings 2>&1
+          } | tee ../analyze_log.txt
+      - name: Show errors on the run page
+        if: always()
+        run: |
+          {
+            echo '### Errors'
+            echo '```'
+            if [ -f analyze_log.txt ]; then
+              grep -E '^ *error |version solving failed|Because ' analyze_log.txt | head -150 || echo 'No "error" lines found'
+              echo '--- last lines ---'
+              tail -15 analyze_log.txt
+            else
+              echo 'Log was not created, see the step above'
+            fi
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: analyze-log
+          path: analyze_log.txt
+          if-no-files-found: ignore
