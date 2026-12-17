@@ -108,6 +108,12 @@ jobs:
             fi
           fi
           grep -q 'android.permission.RECORD_AUDIO' "$M" || { echo "RECORD_AUDIO permission missing"; exit 1; }
+          # Live voice (flutter_tts): Android 11+ needs this to see the phone's voice engine
+          if ! grep -q 'android.intent.action.TTS_SERVICE' "$M"; then
+            perl -0pi -e 's|(<queries>)|$1\n        <intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>|' "$M"
+          fi
+          grep -q 'android.intent.action.TTS_SERVICE' "$M" || { echo "TTS_SERVICE query missing"; exit 1; }
+          echo "TTS OK"
           # MX10 deep links: https links of these hosts open the app (repo variable DL_HOSTS, space separated; keep it equal to admin Settings > Deep links > domains)
           DLH=$(printf '%s' "${DL_HOSTS:-www.cricprid.com cricprid.com}" | tr -c 'A-Za-z0-9. -' ' ')
           DATA=""
