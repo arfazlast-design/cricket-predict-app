@@ -73,6 +73,18 @@ jobs:
           if ! grep -q 'android.permission.POST_NOTIFICATIONS' "$M"; then
             perl -0pi -e 's|(<manifest[^>]*>)|$1\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>|' "$M"
           fi
+          # Gallery photo picker (photo_manager): Android 13+ photo access, 14+ partial access, up to 12 old storage permission
+          if ! grep -q 'android.permission.READ_MEDIA_IMAGES' "$M"; then
+            perl -0pi -e 's|(<manifest[^>]*>)|$1\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>|' "$M"
+          fi
+          if ! grep -q 'android.permission.READ_MEDIA_VISUAL_USER_SELECTED' "$M"; then
+            perl -0pi -e 's|(<manifest[^>]*>)|$1\n    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED"/>|' "$M"
+          fi
+          if ! grep -q 'android.permission.READ_EXTERNAL_STORAGE' "$M"; then
+            perl -0pi -e 's|(<manifest[^>]*>)|$1\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32"/>|' "$M"
+          fi
+          grep -q 'android.permission.READ_MEDIA_IMAGES' "$M" || { echo "READ_MEDIA_IMAGES permission missing"; exit 1; }
+          echo "Photo permissions OK"
           # AdMob App ID (repo variable ADMOB_APP_ID; empty = Google test ID)
           ADMOB_APP_ID=$(printf '%s' "$ADMOB_APP_ID" | tr -d '[:space:]"'"'")
           export AID="${ADMOB_APP_ID:-ca-app-pub-3940256099942544~3347511713}"
