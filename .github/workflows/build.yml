@@ -186,6 +186,15 @@ jobs:
             perl -0pi -e 's|</application>|    $ENV{OS}\n    </application>|' "$M"
             grep -q 'OverlayBridge.register' "$KDIR/MainActivity.kt" && grep -q 'FloatService' "$M" || { echo "::error::overlay setup failed"; exit 1; }
             echo "Floating score added"
+            # PIN2: pinned-match card over other apps (separate service, same OVERLAY=1 switch)
+            if [ -f native/overlay/PinOverlayService.kt ]; then
+              sed "s/^__PKG__\$/$PKG/" native/overlay/PinOverlayService.kt > "$KDIR/PinOverlayService.kt"
+              perl -pi -e 's|^(\s*)(super\.configureFlutterEngine\(flutterEngine\))|$1$2\n$1PinOverlayBridge.register(this, flutterEngine.dartExecutor.binaryMessenger)|' "$KDIR/MainActivity.kt"
+              export PSX='<service android:name=".PinOverlayService" android:exported="false" android:foregroundServiceType="specialUse"><property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Pinned live cricket score card over other apps, chosen by the user"/></service>'
+              perl -0pi -e 's|</application>|    $ENV{PSX}\n    </application>|' "$M"
+              grep -q 'PinOverlayBridge.register' "$KDIR/MainActivity.kt" && grep -q 'PinOverlayService' "$M" || { echo "::error::pin overlay setup failed"; exit 1; }
+              echo "Pin overlay added"
+            fi
           fi
           echo "MainActivity:"; head -3 "$KDIR/MainActivity.kt"
           echo "Package check:"; grep -rn "applicationId\|namespace" android/app/build.gradle* | head
