@@ -196,6 +196,18 @@ jobs:
               echo "Pin overlay added"
             fi
           fi
+          # PIP1: Picture-in-Picture score window. NO special permission, NO service, so it is always built (not tied to OVERLAY).
+          if [ -f native/pip/PipBridge.kt ]; then
+            sed "s/^__PKG__\$/$PKG/" native/pip/PipBridge.kt > "$KDIR/PipBridge.kt"
+            perl -pi -e 's|^(\s*)(super\.configureFlutterEngine\(flutterEngine\))|$1$2\n$1PipBridge.register(this, flutterEngine.dartExecutor.binaryMessenger)|' "$KDIR/MainActivity.kt"
+            perl -pi -e 's|^(class MainActivity.*\{)|$1\n    override fun onUserLeaveHint() {\n        super.onUserLeaveHint()\n        PipBridge.onUserLeave(this)\n    }\n\n    override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: android.content.res.Configuration) {\n        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)\n        PipBridge.onChanged(isInPictureInPictureMode)\n    }\n|' "$KDIR/MainActivity.kt"
+            if ! grep -q 'android:supportsPictureInPicture' "$M"; then
+              perl -0pi -e 's|<activity\s|<activity android:supportsPictureInPicture="true" |' "$M"
+            fi
+            grep -q 'PipBridge.register' "$KDIR/MainActivity.kt" && grep -q 'PipBridge.onChanged' "$KDIR/MainActivity.kt" && grep -q 'android:supportsPictureInPicture="true"' "$M" || { echo "::error::PiP setup failed"; exit 1; }
+            grep -q 'smallestScreenSize' "$M" && grep -q 'screenLayout' "$M" || echo "::warning::MainActivity configChanges has no screenLayout/smallestScreenSize: PiP resize may restart the activity"
+            echo "Picture-in-Picture added"
+          fi
           echo "MainActivity:"; head -3 "$KDIR/MainActivity.kt"
           echo "Package check:"; grep -rn "applicationId\|namespace" android/app/build.gradle* | head
 
