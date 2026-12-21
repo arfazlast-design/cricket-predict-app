@@ -272,10 +272,24 @@ jobs:
         env:
           KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
-          flutter pub get
+          set -o pipefail
+          LOG="$GITHUB_WORKSPACE/build_log.txt"
+          flutter pub get 2>&1 | tee "$LOG"
+          # Analyze report only: errors are saved in analyze.txt, the build still runs
+          flutter analyze --no-fatal-infos --no-fatal-warnings 2>&1 | tee "$GITHUB_WORKSPACE/analyze.txt" || echo "::warning::flutter analyze found problems (see analyze.txt)"
           if grep -q flutter_launcher_icons pubspec.yaml; then dart run flutter_launcher_icons; fi
-          flutter build apk --release --build-number=${{ github.run_number }}
-          if [ -f android/app/upload.jks ]; then flutter build appbundle --release --build-number=${{ github.run_number }}; fi
+          flutter build apk --release --build-number=${{ github.run_number }} 2>&1 | tee -a "$LOG"
+          if [ -f android/app/upload.jks ]; then flutter build appbundle --release --build-number=${{ github.run_number }} 2>&1 | tee -a "$LOG"; fi
+
+      - name: Save logs (also when the build fails)
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: logs-${{ github.run_number }}
+          path: |
+            analyze.txt
+            build_log.txt
+          if-no-files-found: ignore
 
       - name: Publish APK to Releases
         env:
