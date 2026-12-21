@@ -220,6 +220,20 @@ jobs:
             grep -q 'smallestScreenSize' "$M" && grep -q 'screenLayout' "$M" || echo "::warning::MainActivity configChanges has no screenLayout/smallestScreenSize: PiP resize may restart the activity"
             echo "Picture-in-Picture added"
           fi
+          # PA4b: Android 16 Live Update score notification (app.zip: native/live)
+          if [ -f native/live/LiveUpdate.kt ]; then
+            sed "s/^package __PKG__/package $PKG/" native/live/LiveUpdate.kt > "$KDIR/LiveUpdate.kt"
+            perl -pi -e 's|^(\s*)(super\.configureFlutterEngine\(flutterEngine\))|$1$2\n$1LiveUpdateBridge.register(this, flutterEngine.dartExecutor.binaryMessenger)|' "$KDIR/MainActivity.kt"
+            if ! grep -q 'fun onNewIntent' "$KDIR/MainActivity.kt"; then
+              perl -pi -e 's|^(class MainActivity.*\{)|$1\n    override fun onNewIntent(intent: android.content.Intent) {\n        super.onNewIntent(intent)\n        setIntent(intent)\n    }\n|' "$KDIR/MainActivity.kt"
+            fi
+            for P in FOREGROUND_SERVICE FOREGROUND_SERVICE_DATA_SYNC POST_PROMOTED_NOTIFICATIONS; do
+              grep -q "android.permission.$P\"" "$M" || sed -i "s|<application|<uses-permission android:name=\"android.permission.$P\"/>\n    <application|" "$M"
+            done
+            grep -q 'LiveUpdateService' "$M" || sed -i 's|</application>|<service android:name=".LiveUpdateService" android:exported="false" android:foregroundServiceType="dataSync"/>\n    </application>|' "$M"
+            grep -q 'LiveUpdateBridge.register' "$KDIR/MainActivity.kt" && grep -q 'LiveUpdateService' "$M" || { echo "::error::live update setup failed"; exit 1; }
+            echo "Live Update added"
+          fi
           echo "MainActivity:"; head -3 "$KDIR/MainActivity.kt"
           echo "Package check:"; grep -rn "applicationId\|namespace" android/app/build.gradle* | head
 
